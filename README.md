@@ -22,7 +22,7 @@ flowchart LR
 - Detects ORB keypoints, computes descriptors and compares them with a cross-checked Hamming matcher.
 - Uses the number of matched descriptors as a similarity heuristic; the default threshold in the application is 100.
 - Displays keypoint matches and contour overlays.
-- Reports geometric estimates labeled velocity and pressure by the original interface. Static image geometry cannot measure actual signing speed or pen pressure.
+- Reports mean contour-point distance and contour width. Static image geometry cannot measure actual signing speed or pen pressure.
 
 ## Interface
 
@@ -55,14 +55,14 @@ Open the local URL printed by Flask (typically http://127.0.0.1:5000). Upload tw
 |---|---|
 | `app.py` | Flask routes, preprocessing, ORB matching and contour analysis |
 | `templates/` | Upload and results templates |
-| `static/` | Static assets and generated output location |
+| `static/` | Static assets (legacy screenshots; new results are embedded in the response) |
 | `imgs/` | Existing project screenshots |
 | `requirements.txt` | Python dependencies inferred from application imports |
 
 ## Limitations
 
-This is an experimental image-comparison tool, not valid identity verification and not a certified forgery detector. There is no reproducible accuracy benchmark in the repository. It requires validation on a consented, representative dataset, threshold calibration, false-match/false-non-match analysis and handling for images without detectable descriptors.
+This is an experimental image-comparison tool, not valid identity verification and not a certified forgery detector. There is no reproducible accuracy benchmark in the repository. It requires validation on a consented, representative dataset, threshold calibration, false-match/false-non-match analysis and further testing with low-feature images.
 
-The current prototype writes uploads and generated images locally, uses fixed result filenames and runs Flask in development/debug mode. It should not be exposed publicly with real signatures until file validation, per-request storage, access control and privacy protections are implemented.
+Uploads have a combined 4 MB request cap, are processed in memory and are not saved or cached by the application. The system rejects invalid images and handles missing ORB features. Use fictional or consented samples only; a public comparison demo is not a secure identity-verification service.
 
 **Repository provenance:** GitHub identifies this repository as a fork. The repository history remains intact; see the upstream and commit history when evaluating contributions.
