@@ -1,0 +1,11 @@
+# Local runtime files and credentials
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+uploads/
+static/result.png
+static/stroke1.png
+static/stroke2.png
