@@ -13,7 +13,7 @@
   background-color: #f1f3f6;
   text-align: center;
   padding: 70px 0;
-  background-image: url(https://membership.amavic.com.au/files/PSUB.jpg);
+  background-color: #f1f3f6;
   background-size: cover; /* Zooms the background image to cover the entire element */
   background-position: left;
 }
@@ -73,9 +73,10 @@
         <h2 class="text-center">Signature Analysis Result</h2>
         <div class="card mt-4">
             <div class="card-body">
-                <h3 class="card-title">Similarity Score: {{ score }}</h3>
+                <h3 class="card-title">Matching ORB features: {{ score }}</h3>
+                <p>{{ match_result }} — experimental feature-matching heuristic, not proof of authenticity.</p>
                 <div class="text-center">
-                    <img src="{{ url_for('static', filename='result.png') }}" alt="Match Result" class="img-fluid">
+                    <img src="{{ match_result_path }}" alt="Match Result" class="img-fluid">
                 </div>
             </div>
         </div>
@@ -89,10 +90,10 @@
                 <div class="card">
                     <div class="card-body">
                         <h3 class="card-title">Signature 1 Analysis:</h3>
-                        <p class="card-text">Estimated Velocity: {{ velocity1 }}</p>
-                        <p class="card-text">Estimated Pressure: {{ pressure1 }}</p>
+                        <p class="card-text">Mean contour-point distance (px): {{ velocity1 }}</p>
+                        <p class="card-text">Mean contour width (px): {{ pressure1 }}</p>
                         <div class="text-center">
-                            <img src="{{ url_for('static', filename='stroke1.png') }}" alt="Strokes 1" class="img-fluid">
+                            <img src="{{ strokes1_path }}" alt="Strokes 1" class="img-fluid">
                         </div>
                     </div>
                 </div>
@@ -101,15 +102,16 @@
                 <div class="card">
                     <div class="card-body">
                         <h3 class="card-title">Signature 2 Analysis:</h3>
-                        <p class="card-text">Estimated Velocity: {{ velocity2 }}</p>
-                        <p class="card-text">Estimated Pressure: {{ pressure2 }}</p>
+                        <p class="card-text">Mean contour-point distance (px): {{ velocity2 }}</p>
+                        <p class="card-text">Mean contour width (px): {{ pressure2 }}</p>
                         <div class="text-center">
-                            <img src="{{ url_for('static', filename='stroke2.png') }}" alt="Strokes 2" class="img-fluid">
+                            <img src="{{ strokes2_path }}" alt="Strokes 2" class="img-fluid">
                         </div>
                     </div>
                 </div>
             </div>
         </div>
     </div>
+<p class="text-center"><a href="/">Compare another pair</a></p>
 </body>
 </html>
