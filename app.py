@@ -1,21 +1,25 @@
-from flask import Flask, render_template, request, redirect, url_for
+from flask import Flask, render_template, request
+import base64
 import cv2
 import numpy as np
-import matplotlib.pyplot as plt
-from werkzeug.utils import secure_filename
-import os
 
 app = Flask(__name__)
-app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['STATIC_FOLDER'] = 'static'
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
+MAX_IMAGE_BYTES = 1900 * 1024
 
-if not os.path.exists('uploads'):
-    os.makedirs('uploads')
-if not os.path.exists(app.config['STATIC_FOLDER']):
-    os.makedirs(app.config['STATIC_FOLDER'])
-
-def preprocess_image(image_path):
-    image = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+def preprocess_image(upload):
+    if not upload or not upload.filename:
+        raise ValueError("Please select both signature images.")
+    data = upload.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("Each image must be smaller than 1.9 MB.")
+    if not data:
+        raise ValueError("The image is empty.")
+    image = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_GRAYSCALE)
+    if image is None:
+        raise ValueError("Please upload valid PNG or JPEG images.")
+    if image.shape[0] * image.shape[1] > 20_000_000:
+        raise ValueError("Image dimensions are too large.")
     image = cv2.resize(image, (300, 150))
     _, binary_image = cv2.threshold(image, 127, 255, cv2.THRESH_BINARY_INV)
     return binary_image
@@ -24,88 +28,74 @@ def extract_and_match_features(img1, img2):
     orb = cv2.ORB_create()
     kp1, des1 = orb.detectAndCompute(img1, None)
     kp2, des2 = orb.detectAndCompute(img2, None)
+    if des1 is None or des2 is None:
+        return kp1, kp2, []
     bf = cv2.BFMatcher(cv2.NORM_HAMMING, crossCheck=True)
-    matches = bf.match(des1, des2)
-    matches = sorted(matches, key=lambda x: x.distance)
-    return kp1, kp2, matches
+    return kp1, kp2, sorted(bf.match(des1, des2), key=lambda x: x.distance)
 
-def display_images_with_matches(img1, img2, kp1, kp2, matches, match_result):
-    img_matches = cv2.drawMatches(img1, kp1, img2, kp2, matches[:10], None, flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
-    text_position = (10, 30)
-    font = cv2.FONT_HERSHEY_SIMPLEX
-    font_scale = 1
-    font_color = (0, 255, 0) if match_result == "Match" else (0, 0, 255)
-    thickness = 2
-    line_type = cv2.LINE_AA
-    cv2.putText(img_matches, match_result, text_position, font, font_scale, font_color, thickness, line_type)
-    result_path = os.path.join(app.config['STATIC_FOLDER'], 'result.png')
-    cv2.imwrite(result_path, img_matches)
-    return result_path
+def image_uri(image):
+    ok, encoded = cv2.imencode(".png", image)
+    if not ok:
+        raise ValueError("Unable to render the comparison image.")
+    return "data:image/png;base64," + base64.b64encode(encoded.tobytes()).decode("ascii")
 
-def compare_signatures(image_path1, image_path2, threshold=100):
-    img1 = preprocess_image(image_path1)
-    img2 = preprocess_image(image_path2)
+def compare_signatures(img1, img2, threshold=100):
     kp1, kp2, matches = extract_and_match_features(img1, img2)
-    similarity_score = len(matches)
-    match_result = "Match" if similarity_score > threshold else "Do Not Match"
-    result_path = display_images_with_matches(img1, img2, kp1, kp2, matches, match_result)
-    return similarity_score, result_path
+    score = len(matches)
+    if not kp1 or not kp2:
+        match_result = "Insufficient features"
+    else:
+        match_result = "Match" if score > threshold else "Do Not Match"
+    result = cv2.drawMatches(img1, kp1, img2, kp2, matches[:10], None,
+                             flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)
+    color = (0, 150, 0) if match_result == "Match" else (0, 0, 220)
+    cv2.putText(result, match_result, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
+                0.7, color, 2, cv2.LINE_AA)
+    return score, image_uri(result), match_result
 
-def extract_strokes(image):
-    edges = cv2.Canny(image, 50, 150, apertureSize=3)
+def analyze_signature(binary_image):
+    edges = cv2.Canny(binary_image, 50, 150, apertureSize=3)
     contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    return contours
+    distances = [cv2.norm(contour[i] - contour[i - 1])
+                 for contour in contours for i in range(1, len(contour))]
+    widths = [cv2.boundingRect(contour)[2] for contour in contours]
+    mean_distance = float(np.mean(distances)) if distances else 0.0
+    mean_width = float(np.mean(widths)) if widths else 0.0
+    overlay = cv2.cvtColor(binary_image, cv2.COLOR_GRAY2BGR)
+    cv2.drawContours(overlay, contours, -1, (0, 255, 0), 2)
+    return round(mean_distance, 2), round(mean_width, 2), image_uri(overlay)
 
-def estimate_velocity(contours):
-    velocities = []
-    for contour in contours:
-        distances = [cv2.norm(contour[i] - contour[i-1]) for i in range(1, len(contour))]
-        velocities.extend(distances)
-    average_velocity = np.mean(velocities) if velocities else 0
-    return average_velocity
+@app.after_request
+def disable_sensitive_caching(response):
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
-def estimate_pressure(contours):
-    pressures = []
-    for contour in contours:
-        x, y, w, h = cv2.boundingRect(contour)
-        pressures.append(w)
-    average_pressure = np.mean(pressures) if pressures else 0
-    return average_pressure
+@app.errorhandler(413)
+def too_large(_error):
+    return render_template("Upload.html", error="The combined upload must be under 4 MB."), 413
 
-def display_strokes(image, contours,file):
-    image_with_contours = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-    image_with_contours = cv2.drawContours(image_with_contours, contours, -1, (0, 255, 0), 2)
-    filename=f"{file}.png"
-    result_path = os.path.join(app.config['STATIC_FOLDER'], filename)
-    cv2.imwrite(result_path, image_with_contours)
-    return result_path
-
-def analyze_signature(image_path,file):
-    binary_image = preprocess_image(image_path)
-    contours = extract_strokes(binary_image)
-    velocity = estimate_velocity(contours)
-    pressure = estimate_pressure(contours)
-    result_path = display_strokes(binary_image, contours,file)
-    return velocity, pressure, result_path
-
-@app.route('/', methods=['GET', 'POST'])
+@app.route("/", methods=["GET", "POST"])
 def upload_file():
-    if request.method == 'POST':
-        file1 = request.files['file1']
-        file2 = request.files['file2']
-        file1_path = os.path.join(app.config['UPLOAD_FOLDER'], secure_filename(file1.filename))
-        file2_path = os.path.join(app.config['UPLOAD_FOLDER'], secure_filename(file2.filename))
-        file1.save(file1_path)
-        file2.save(file2_path)
-        score, match_result_path = compare_signatures(file1_path, file2_path)
-        velocity1, pressure1, strokes1_path = analyze_signature(file1_path,"stroke1")
-        velocity2, pressure2, strokes2_path = analyze_signature(file2_path,"stroke2")
-        return render_template('result.html', 
-                               score=score, 
-                               match_result_path=match_result_path,
-                               velocity1=velocity1, pressure1=pressure1, strokes1_path=strokes1_path,
-                               velocity2=velocity2, pressure2=pressure2, strokes2_path=strokes2_path)
-    return render_template('upload.html')
+    if request.method == "POST":
+        try:
+            img1 = preprocess_image(request.files.get("file1"))
+            img2 = preprocess_image(request.files.get("file2"))
+            score, match_uri, match_result = compare_signatures(img1, img2)
+            distance1, width1, strokes1 = analyze_signature(img1)
+            distance2, width2, strokes2 = analyze_signature(img2)
+        except (ValueError, cv2.error) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else "Unable to process the images. Please try smaller PNG or JPEG files."
+            return render_template("Upload.html", error=message), 400
+        return render_template("result.html", score=score, match_result=match_result,
+                               match_result_path=match_uri, velocity1=distance1,
+                               pressure1=width1, strokes1_path=strokes1,
+                               velocity2=distance2, pressure2=width2, strokes2_path=strokes2)
+    return render_template("Upload.html")
 
-if __name__ == '__main__':
-    app.run(debug=True)
+@app.get("/health")
+def health():
+    return {"status": "ok", "opencv": cv2.__version__}
+
+if __name__ == "__main__":
+    app.run()
