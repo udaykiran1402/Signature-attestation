@@ -1,55 +1,68 @@
-# Signature_Attestation
+# Signature Attestation | Computer Vision Prototype
 
-This project is a Flask-based web application for signature verification and analysis. It uses OpenCV for image processing and feature extraction, and allows users to upload two images of signatures for comparison. The system analyzes the signatures for similarity, stroke velocity, and pressure.
+A Flask and OpenCV prototype that compares two signature images using image preprocessing, ORB keypoints and Hamming-distance descriptor matching. It provides a visual comparison and geometric stroke estimates.
 
-## Features
+**Engineering focus:** Computer vision · Feature extraction · Image preprocessing · Flask
 
--> Upload Signatures: Users can upload two signature images for comparison.
--> Preprocessing: Converts images to grayscale, resizes them, and applies binary thresholding.
--> Feature Extraction: Uses ORB (Oriented FAST and Rotated BRIEF) to extract and match features between the two images.
--> Match Visualization: Displays the matched features between the two signatures.
--> Stroke Analysis: Extracts strokes and estimates velocity and pressure based on the contours of the signature.
+## How it works
 
-## Installation
+```mermaid
+flowchart LR
+    A[Two signature image uploads] --> B[Grayscale and resize]
+    B --> C[Binary threshold]
+    C --> D[ORB keypoints and descriptors]
+    D --> E[Brute-force Hamming matching]
+    E --> F[Match-count threshold]
+    C --> G[Canny edges and contours]
+    F --> H[Visual comparison]
+    G --> H
+```
 
-### Clone the repository:
-     git clone https://github.com/GaddamVarshith/Signature_Attestation.git
-     cd signature-Attestation
+- Resizes each image to 300 × 150 pixels and applies an inverted binary threshold.
+- Detects ORB keypoints, computes descriptors and compares them with a cross-checked Hamming matcher.
+- Uses the number of matched descriptors as a similarity heuristic; the default threshold in the application is 100.
+- Displays keypoint matches and contour overlays.
+- Reports geometric estimates labeled velocity and pressure by the original interface. Static image geometry cannot measure actual signing speed or pen pressure.
 
-### Create a virtual environment and activate it:
-  python -m venv venv
-  source venv/bin/activate  # On Windows use `venv\Scripts\activate`
+## Interface
 
-### Install the dependencies:
-  pip install -r requirements.txt
-  
-### Ensure the uploads and static directories exist:
-mkdir -p uploads static
+The repository includes existing screenshots:
 
-## Usage
-Run the Flask application:
-flask run
-Open your web browser and navigate to http://127.0.0.1:5000.
+![Signature comparison interface](imgs/Screenshot%202024-07-07%20170414.png)
 
-Upload two signature images for comparison.
+[Additional result view](imgs/Screenshot%202024-07-07%20170445.png) · [Additional analysis view](imgs/Screenshot%202024-07-07%20170504.png)
 
-## File Structure
-app.py: The main Flask application.
-templates/: HTML templates for the web pages.
-upload.html: Form for uploading signature images.
-result.html: Displays the results of the signature comparison and analysis.
-uploads/: Directory for storing uploaded images.
-static/: Directory for storing result images.
-## Functions
-`preprocess_image
-give this all information github readme text format like #
-ChatGPT
-Signature Verification and Analysis System
-This project is a Flask-based web application for signature verification and analysis. It uses OpenCV for image processing and feature extraction, and allows users to upload two images of signatures for comparison. The system analyzes the signatures for similarity, stroke velocity, and pressure.
+## Run locally
 
-## Features
-Upload Signatures: Users can upload two signature images for comparison.
-Preprocessing: Converts images to grayscale, resizes them, and applies binary thresholding.
-Feature Extraction: Uses
-  
+```bash
+git clone https://github.com/udaykiran1402/Signature-attestation.git
+cd Signature-attestation
+python -m venv .venv
+```
 
+Activate the environment with `.\.venv\Scripts\Activate.ps1` on Windows PowerShell or `source .venv/bin/activate` on macOS/Linux.
+
+```bash
+pip install -r requirements.txt
+python app.py
+```
+
+Open the local URL printed by Flask (typically http://127.0.0.1:5000). Upload two fictional or consented sample images to inspect the matching visualization.
+
+## Repository guide
+
+| Path | Purpose |
+|---|---|
+| `app.py` | Flask routes, preprocessing, ORB matching and contour analysis |
+| `templates/` | Upload and results templates |
+| `static/` | Static assets and generated output location |
+| `imgs/` | Existing project screenshots |
+| `requirements.txt` | Python dependencies inferred from application imports |
+
+## Limitations
+
+This is an experimental image-comparison tool, not valid identity verification and not a certified forgery detector. There is no reproducible accuracy benchmark in the repository. It requires validation on a consented, representative dataset, threshold calibration, false-match/false-non-match analysis and handling for images without detectable descriptors.
+
+The current prototype writes uploads and generated images locally, uses fixed result filenames and runs Flask in development/debug mode. It should not be exposed publicly with real signatures until file validation, per-request storage, access control and privacy protections are implemented.
+
+**Repository provenance:** GitHub identifies this repository as a fork. The repository history remains intact; see the upstream and commit history when evaluating contributions.
